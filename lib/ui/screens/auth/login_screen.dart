@@ -52,7 +52,7 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       if (!mounted) return;
       await Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
-    } on AuthException catch (e) {
+    } on AppException catch (e) {
       if (!mounted) return;
       setState(() {
         _error = e.message;

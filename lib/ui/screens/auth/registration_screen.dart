@@ -59,7 +59,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         AppRoutes.dashboard,
         (route) => false,
       );
-    } on AuthException catch (e) {
+    } on AppException catch (e) {
       if (!mounted) return;
       setState(() {
         _error = e.message;

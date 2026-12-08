@@ -12,3 +12,20 @@ class AppException implements Exception {
 class AuthException extends AppException {
   const AuthException(super.message);
 }
+
+/// Немає зв'язку з сервером: офлайн, таймаут або сервер вимкнено.
+/// Саме на неї реагує offline-first логіка (віддає кеш).
+class NetworkException extends AppException {
+  const NetworkException(super.message);
+}
+
+/// Сервер відповів статусом, відмінним від 2xx.
+class ApiException extends AppException {
+  const ApiException(super.message, {required this.statusCode});
+
+  final int statusCode;
+
+  bool get isUnauthorized => statusCode == 401;
+
+  bool get isServerError => statusCode >= 500;
+}
