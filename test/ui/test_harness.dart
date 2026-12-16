@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:my_project/app/app.dart';
 import 'package:my_project/app/app_dependencies.dart';
+import 'package:my_project/app/service_locator.dart';
 import 'package:my_project/data/shared_prefs_auth_repository.dart';
 import 'package:my_project/data/shared_prefs_device_repository.dart';
 import 'package:my_project/domain/models/device.dart';
@@ -70,9 +71,11 @@ void setScreenSize(WidgetTester tester, Size size) {
   addTearDown(tester.view.reset);
 }
 
+/// Реєструє [deps] у DI-контейнері (як main.dart) і запускає застосунок.
 Future<void> pumpApp(WidgetTester tester, AppDependencies deps) async {
   setScreenSize(tester, const Size(400, 900));
-  await tester.pumpWidget(HomeLabApp(dependencies: deps));
+  await registerDependencies(deps);
+  await tester.pumpWidget(const HomeLabApp());
   await tester.pumpAndSettle();
 }
 

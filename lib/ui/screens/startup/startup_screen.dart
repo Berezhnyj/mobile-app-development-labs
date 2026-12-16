@@ -1,47 +1,41 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:my_project/app/app_routes.dart';
-import 'package:my_project/domain/repositories/auth_repository.dart';
+import 'package:my_project/app/service_locator.dart';
+import 'package:my_project/logic/startup/startup_cubit.dart';
 import 'package:my_project/ui/theme/app_spacing.dart';
 import 'package:my_project/ui/widgets/app_logo.dart';
 
-/// Перший екран: перевіряє, чи збережена сесія, і веде
-/// на головний екран (якщо так) або на вхід.
-class StartupScreen extends StatefulWidget {
-  const StartupScreen({required this.authRepository, super.key});
-
-  final IAuthRepository authRepository;
-
-  @override
-  State<StartupScreen> createState() => _StartupScreenState();
-}
-
-class _StartupScreenState extends State<StartupScreen> {
-  @override
-  void initState() {
-    super.initState();
-    _redirect();
-  }
-
-  Future<void> _redirect() async {
-    final user = await widget.authRepository.currentUser();
-    if (!mounted) return;
-    await Navigator.pushReplacementNamed(
-      context,
-      user == null ? AppRoutes.login : AppRoutes.dashboard,
-    );
-  }
+/// Перший екран: StartupCubit перевіряє сесію, а екран лише
+/// реагує на результат переходом на головний екран або на вхід.
+class StartupScreen extends StatelessWidget {
+  const StartupScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppLogo(),
-            SizedBox(height: AppSpacing.l),
-            CircularProgressIndicator(),
-          ],
+    return BlocProvider(
+      create: (_) => sl<StartupCubit>()..checkSession(),
+      child: BlocListener<StartupCubit, StartupStatus>(
+        listener: (context, status) {
+          if (status == StartupStatus.checking) return;
+          Navigator.pushReplacementNamed(
+            context,
+            status == StartupStatus.authenticated
+                ? AppRoutes.dashboard
+                : AppRoutes.login,
+          );
+        },
+        child: const Scaffold(
+          body: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppLogo(),
+                SizedBox(height: AppSpacing.l),
+                CircularProgressIndicator(),
+              ],
+            ),
+          ),
         ),
       ),
     );

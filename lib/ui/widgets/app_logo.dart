@@ -10,6 +10,7 @@ class AppLogo extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return Row(
+      mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         DecoratedBox(
@@ -23,10 +24,17 @@ class AppLogo extends StatelessWidget {
           ),
         ),
         const SizedBox(width: AppSpacing.s),
-        Text(
-          'HomeLab',
-          style: Theme.of(context).textTheme.titleLarge
-              ?.copyWith(fontWeight: FontWeight.bold),
+        // Flexible: під час анімації переходу між екранами ширина буває
+        // тимчасово меншою за логотип — текст обрізається, а не ламає Row.
+        Flexible(
+          child: Text(
+            'HomeLab',
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.fade,
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.bold),
+          ),
         ),
       ],
     );

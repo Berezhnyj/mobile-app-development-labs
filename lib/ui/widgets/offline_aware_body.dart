@@ -1,30 +1,25 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:my_project/domain/services/network_monitor.dart';
-import 'package:my_project/ui/widgets/network_aware.dart';
+import 'package:my_project/logic/network/network_cubit.dart';
 import 'package:my_project/ui/widgets/offline_banner.dart';
 
-/// Тіло екрана з перманентною плашкою «Немає мережі» зверху.
-/// [builder] отримує поточний стан мережі, щоб вимикати онлайн-функції.
+/// Тіло екрана з плашкою «Немає мережі» зверху.
+/// Стан мережі береться з [NetworkCubit] вище в дереві.
 class OfflineAwareBody extends StatelessWidget {
-  const OfflineAwareBody({
-    required this.monitor,
-    required this.builder,
-    super.key,
-  });
+  const OfflineAwareBody({required this.child, super.key});
 
-  final INetworkMonitor monitor;
-  final Widget Function(BuildContext context, bool isOnline) builder;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return NetworkAware(
-      monitor: monitor,
-      builder: (context, isOnline) => Column(
-        children: [
-          OfflineBanner(visible: !isOnline),
-          Expanded(child: builder(context, isOnline)),
-        ],
-      ),
+    return Column(
+      children: [
+        BlocBuilder<NetworkCubit, NetworkStatus>(
+          builder: (context, status) =>
+              OfflineBanner(visible: status == NetworkStatus.offline),
+        ),
+        Expanded(child: child),
+      ],
     );
   }
 }

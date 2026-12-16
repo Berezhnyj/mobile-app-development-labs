@@ -21,6 +21,7 @@ Future<DeviceFormResult?> showDeviceFormSheet(
   );
 }
 
+/// Stateful лише заради TextEditingController-ів (локальний UI-стан).
 class _DeviceForm extends StatefulWidget {
   const _DeviceForm({this.initial});
 
@@ -38,6 +39,8 @@ class _DeviceFormState extends State<_DeviceForm> {
   late final TextEditingController _location = TextEditingController(
     text: widget.initial?.location,
   );
+  // Обраний тип лише запам'ятовується до «Зберегти»: перемальовувати
+  // нічого не треба, DropdownButtonFormField сам показує вибір.
   late DeviceType _type = widget.initial?.type ?? DeviceType.raspberryPi;
 
   bool get _isEditing => widget.initial != null;
@@ -109,7 +112,7 @@ class _DeviceFormState extends State<_DeviceForm> {
                     ),
                   ),
               ],
-              onChanged: (type) => setState(() => _type = type ?? _type),
+              onChanged: (type) => _type = type ?? _type,
             ),
             const SizedBox(height: AppSpacing.l),
             PrimaryButton(

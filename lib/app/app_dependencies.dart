@@ -3,8 +3,9 @@ import 'package:my_project/domain/repositories/device_repository.dart';
 import 'package:my_project/domain/services/network_monitor.dart';
 import 'package:my_project/domain/services/telemetry_service.dart';
 
-/// Набір залежностей застосунку. Типи полів — абстракції, тому
-/// екрани не знають, яка саме реалізація під ними.
+/// Граф залежностей, зібраний у composition root. Типи полів —
+/// абстракції; кожен об'єкт створюється один раз і реєструється
+/// в DI-контейнері як singleton (див. service_locator.dart).
 class AppDependencies {
   const AppDependencies({
     required this.authRepository,

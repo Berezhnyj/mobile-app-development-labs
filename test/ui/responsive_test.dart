@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:my_project/app/app_dependencies.dart';
+import 'package:my_project/app/service_locator.dart';
 import 'package:my_project/ui/screens/auth/login_screen.dart';
 import 'package:my_project/ui/screens/auth/registration_screen.dart';
 import 'package:my_project/ui/screens/dashboard/dashboard_screen.dart';
@@ -17,60 +17,45 @@ const Map<String, Size> screenSizes = {
   'Tablet': Size(1024, 1366),
 };
 
-final Map<String, Widget Function(AppDependencies)> screens = {
-  'Login': (deps) => LoginScreen(
-    authRepository: deps.authRepository,
-    networkMonitor: deps.networkMonitor,
-  ),
-  'Registration': (deps) => RegistrationScreen(
-    authRepository: deps.authRepository,
-    networkMonitor: deps.networkMonitor,
-  ),
-  'Dashboard': (deps) => DashboardScreen(
-    authRepository: deps.authRepository,
-    deviceRepository: deps.deviceRepository,
-    networkMonitor: deps.networkMonitor,
-    telemetryService: deps.telemetryService,
-  ),
-  // Офлайн-режим: перевіряємо, що червона плашка теж не ламає розмітку.
-  'Dashboard offline': (deps) => DashboardScreen(
-    authRepository: deps.authRepository,
-    deviceRepository: deps.deviceRepository,
-    networkMonitor: FakeNetworkMonitor(isOnline: false),
-    telemetryService: deps.telemetryService,
-  ),
-  'Profile': (deps) => ProfileScreen(
-    authRepository: deps.authRepository,
-    deviceRepository: deps.deviceRepository,
-    networkMonitor: deps.networkMonitor,
-  ),
+final Map<String, Widget> screens = {
+  'Login': const LoginScreen(),
+  'Registration': const RegistrationScreen(),
+  'Dashboard': const DashboardScreen(),
+  'Profile': const ProfileScreen(),
 };
 
 void main() {
   group('Responsive layout (no RenderFlex overflow)', () {
-    for (final screen in screens.entries) {
-      for (final size in screenSizes.entries) {
-        testWidgets('${screen.key} on ${size.key}', (tester) async {
-          final deps = await createDependencies();
-          await seedUser(
-            deps,
-            deviceNames: [
-              'pi-node-01',
-              'Дуже довга назва пристрою 2026',
-              'router-main',
-              'nas-home',
-              'ups-rack',
-            ],
-          );
-          setScreenSize(tester, size.value);
-          await tester.pumpWidget(
-            MaterialApp(theme: AppTheme.light, home: screen.value(deps)),
-          );
-          await tester.pumpAndSettle();
+    // Офлайн-режим: червона плашка теж не повинна ламати розмітку.
+    for (final isOnline in [true, false]) {
+      for (final screen in screens.entries) {
+        for (final size in screenSizes.entries) {
+          final mode = isOnline ? '' : ' (offline)';
+          testWidgets('${screen.key}$mode on ${size.key}', (tester) async {
+            final deps = await createDependencies(
+              network: FakeNetworkMonitor(isOnline: isOnline),
+            );
+            await seedUser(
+              deps,
+              deviceNames: [
+                'pi-node-01',
+                'Дуже довга назва пристрою 2026',
+                'router-main',
+                'nas-home',
+                'ups-rack',
+              ],
+            );
+            setScreenSize(tester, size.value);
+            await registerDependencies(deps);
+            await tester.pumpWidget(
+              MaterialApp(theme: AppTheme.light, home: screen.value),
+            );
+            await tester.pumpAndSettle();
 
-          // Overflow під час layout кидає виняток, який тест перехоплює.
-          expect(tester.takeException(), isNull);
-        });
+            // Overflow під час layout кидає виняток, який тест перехоплює.
+            expect(tester.takeException(), isNull);
+          });
+        }
       }
     }
   });

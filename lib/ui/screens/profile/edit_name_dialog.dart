@@ -13,6 +13,7 @@ Future<String?> showEditNameDialog(
   );
 }
 
+/// Stateful лише заради TextEditingController (локальний UI-стан).
 class _EditNameDialog extends StatefulWidget {
   const _EditNameDialog({required this.initialName});
 

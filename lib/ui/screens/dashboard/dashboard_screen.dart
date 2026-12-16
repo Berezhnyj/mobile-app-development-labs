@@ -1,122 +1,88 @@
-import 'dart:async';
-
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:my_project/app/app_routes.dart';
-import 'package:my_project/domain/exceptions/app_exception.dart';
-import 'package:my_project/domain/models/user.dart';
-import 'package:my_project/domain/repositories/auth_repository.dart';
-import 'package:my_project/domain/repositories/device_repository.dart';
-import 'package:my_project/domain/services/network_monitor.dart';
-import 'package:my_project/domain/services/telemetry_service.dart';
+import 'package:my_project/app/service_locator.dart';
+import 'package:my_project/logic/dashboard/dashboard_cubit.dart';
+import 'package:my_project/logic/dashboard/dashboard_state.dart';
+import 'package:my_project/logic/network/network_cubit.dart';
+import 'package:my_project/logic/telemetry/telemetry_cubit.dart';
 import 'package:my_project/ui/screens/dashboard/dashboard_app_bar.dart';
 import 'package:my_project/ui/screens/dashboard/dashboard_body.dart';
-import 'package:my_project/ui/screens/dashboard/device_crud_mixin.dart';
+import 'package:my_project/ui/screens/dashboard/device_actions.dart';
 import 'package:my_project/ui/widgets/error_view.dart';
 import 'package:my_project/ui/widgets/loading_view.dart';
 import 'package:my_project/ui/widgets/offline_aware_body.dart';
+import 'package:my_project/ui/widgets/snackbar_extension.dart';
 
-class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({
-    required this.authRepository,
-    required this.deviceRepository,
-    required this.networkMonitor,
-    required this.telemetryService,
-    super.key,
-  });
-
-  final IAuthRepository authRepository;
-  final IDeviceRepository deviceRepository;
-  final INetworkMonitor networkMonitor;
-  final ITelemetryService telemetryService;
+/// Головний екран. Створює Cubit-и екрана (з DI) і закриває їх разом
+/// з собою: BlocProvider викликає close(), а той скасовує підписки.
+class DashboardScreen extends StatelessWidget {
+  const DashboardScreen({super.key});
 
   @override
-  State<DashboardScreen> createState() => _DashboardScreenState();
+  Widget build(BuildContext context) {
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(create: (_) => sl<DashboardCubit>()..load()),
+        BlocProvider(create: (_) => sl<NetworkCubit>()),
+        BlocProvider(create: (_) => sl<TelemetryCubit>()),
+      ],
+      child: const _DashboardView(),
+    );
+  }
 }
 
-class _DashboardScreenState extends State<DashboardScreen>
-    with DeviceCrudMixin {
-  /// Поточний запит. FutureBuilder сам відображає його стани:
-  /// очікування → індикатор, помилка → ErrorView, дані → екран.
-  late Future<User> _future = _load();
-  User? _user;
+class _DashboardView extends StatelessWidget {
+  const _DashboardView();
 
-  @override
-  IDeviceRepository get deviceRepository => widget.deviceRepository;
-
-  @override
-  String? get ownerId => _user?.email;
-
-  /// Read: користувач сесії та його пристрої (з сервера або з кешу).
-  Future<User> _load() async {
-    final user = await widget.authRepository.currentUser();
-    if (user == null) {
-      if (mounted) {
-        unawaited(Navigator.pushReplacementNamed(context, AppRoutes.login));
-      }
-      throw const AuthException('Сесія завершилась. Увійдіть знову');
-    }
-    final loaded = await deviceRepository.fetchAll(user.email);
-    // Без setState: коли Future завершиться, FutureBuilder перебудує екран.
-    _user = user;
-    devices = loaded;
-    return user;
-  }
-
-  /// «Спробувати знову» та pull-to-refresh: новий запит у FutureBuilder.
-  Future<void> _reload() async {
-    final future = _load();
-    setState(() {
-      _future = future;
-    });
-    try {
-      await future;
-    } on Object {
-      // Помилку вже показує FutureBuilder (ErrorView).
-    }
-  }
-
-  Future<void> _openProfile() async {
+  Future<void> _openProfile(BuildContext context) async {
+    final cubit = context.read<DashboardCubit>();
     await Navigator.pushNamed(context, AppRoutes.profile);
     // Ім'я могло змінитися на екрані профілю — перечитуємо дані.
-    if (mounted) await _reload();
+    await cubit.load();
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<User>(
-      future: _future,
-      builder: (context, snapshot) {
-        final user = snapshot.hasError ? null : snapshot.data;
+    return BlocConsumer<DashboardCubit, DashboardState>(
+      listener: (context, state) {
+        switch (state) {
+          case DashboardSignedOut():
+            Navigator.pushReplacementNamed(context, AppRoutes.login);
+          case DashboardLoaded(:final notice?):
+            context.showMessage(notice);
+          case _:
+            break;
+        }
+      },
+      builder: (context, state) {
+        final cubit = context.read<DashboardCubit>();
+        final loaded = state is DashboardLoaded ? state : null;
         return Scaffold(
           appBar: DashboardAppBar(
-            isBusy: isBusy,
-            onProfile: user == null ? null : _openProfile,
+            isBusy: loaded?.isBusy ?? false,
+            onProfile: loaded == null ? null : () => _openProfile(context),
           ),
-          floatingActionButton: user == null
+          floatingActionButton: loaded == null
               ? null
               : FloatingActionButton.extended(
-                  onPressed: isBusy ? null : addDevice,
+                  onPressed: loaded.isBusy ? null : () => addDevice(context),
                   icon: const Icon(Icons.add),
                   label: const Text('Додати пристрій'),
                 ),
           body: OfflineAwareBody(
-            monitor: widget.networkMonitor,
-            builder: (context, isOnline) => switch (snapshot) {
-              AsyncSnapshot(:final error?) => ErrorView(
-                error: error,
-                onRetry: _reload,
+            child: switch (state) {
+              DashboardFailure(:final message) => ErrorView(
+                message: message,
+                onRetry: cubit.load,
               ),
-              _ when user == null => const LoadingView(),
-              _ => DashboardBody(
-                user: user,
-                devices: devices,
-                telemetryService: widget.telemetryService,
-                isOnline: isOnline,
-                onRefresh: _reload,
-                onOpen: openDevice,
-                onToggle: (device, isOn) =>
-                    saveDevice(device.copyWith(isOn: isOn)),
+              DashboardLoaded() => DashboardBody(
+                state: state,
+                onRefresh: cubit.load,
+                onOpen: (device) => openDevice(context, device),
+                onToggle: (device, isOn) => cubit.toggle(device, isOn: isOn),
               ),
+              DashboardLoading() || DashboardSignedOut() => const LoadingView(),
             },
           ),
         );

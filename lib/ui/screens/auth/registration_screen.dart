@@ -1,71 +1,60 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:my_project/app/app_routes.dart';
-import 'package:my_project/domain/exceptions/app_exception.dart';
-import 'package:my_project/domain/repositories/auth_repository.dart';
-import 'package:my_project/domain/services/network_monitor.dart';
+import 'package:my_project/app/service_locator.dart';
 import 'package:my_project/domain/validation/validators.dart';
+import 'package:my_project/logic/auth/auth_form_cubit.dart';
+import 'package:my_project/logic/auth/auth_form_state.dart';
+import 'package:my_project/ui/screens/auth/auth_form_listener.dart';
 import 'package:my_project/ui/theme/app_spacing.dart';
 import 'package:my_project/ui/widgets/app_text_field.dart';
 import 'package:my_project/ui/widgets/auth_layout.dart';
 import 'package:my_project/ui/widgets/error_banner.dart';
 import 'package:my_project/ui/widgets/link_prompt.dart';
-import 'package:my_project/ui/widgets/network_guard.dart';
 import 'package:my_project/ui/widgets/primary_button.dart';
 
-class RegistrationScreen extends StatefulWidget {
-  const RegistrationScreen({
-    required this.authRepository,
-    required this.networkMonitor,
-    super.key,
-  });
-
-  final IAuthRepository authRepository;
-  final INetworkMonitor networkMonitor;
+class RegistrationScreen extends StatelessWidget {
+  const RegistrationScreen({super.key});
 
   @override
-  State<RegistrationScreen> createState() => _RegistrationScreenState();
+  Widget build(BuildContext context) {
+    return BlocProvider(
+      create: (_) => sl<RegistrationCubit>(),
+      child: AuthFormListener<RegistrationCubit>(
+        // Очищаємо стек: після реєстрації назад на форми не повертаємось.
+        onSuccess: (context) => Navigator.pushNamedAndRemoveUntil(
+          context,
+          AppRoutes.dashboard,
+          (route) => false,
+        ),
+        child: const _RegistrationForm(),
+      ),
+    );
+  }
 }
 
-class _RegistrationScreenState extends State<RegistrationScreen> {
+/// Stateful лише заради TextEditingController-ів (локальний UI-стан).
+class _RegistrationForm extends StatefulWidget {
+  const _RegistrationForm();
+
+  @override
+  State<_RegistrationForm> createState() => _RegistrationFormState();
+}
+
+class _RegistrationFormState extends State<_RegistrationForm> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _name = TextEditingController();
   final TextEditingController _email = TextEditingController();
   final TextEditingController _password = TextEditingController();
   final TextEditingController _confirm = TextEditingController();
 
-  bool _isLoading = false;
-  String? _error;
-
-  Future<void> _submit() async {
+  void _submit() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    // Без мережі запит не надсилаємо — лише пояснюємо причину.
-    final isOnline = await ensureOnline(context, widget.networkMonitor);
-    if (!isOnline || !mounted) return;
-
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-    try {
-      await widget.authRepository.register(
-        name: _name.text,
-        email: _email.text,
-        password: _password.text,
-      );
-      if (!mounted) return;
-      // Очищаємо стек: після реєстрації назад на форми не повертаємось.
-      await Navigator.pushNamedAndRemoveUntil(
-        context,
-        AppRoutes.dashboard,
-        (route) => false,
-      );
-    } on AppException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.message;
-        _isLoading = false;
-      });
-    }
+    context.read<RegistrationCubit>().register(
+      name: _name.text,
+      email: _email.text,
+      password: _password.text,
+    );
   }
 
   @override
@@ -78,23 +67,29 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final state = context.watch<RegistrationCubit>().state;
+    final enabled = !state.isSubmitting;
     return Form(
       key: _formKey,
       child: AuthLayout(
         title: 'Реєстрація',
         subtitle: 'Створіть акаунт, щоб додати свої сервери',
         children: [
-          if (_error case final error?) ErrorBanner(message: error),
+          if (state case AuthFormState(
+            status: AuthFormStatus.failure,
+            :final error?,
+          ))
+            ErrorBanner(message: error),
           AppTextField(
             controller: _name,
-            enabled: !_isLoading,
+            enabled: enabled,
             label: "Ім'я",
             icon: Icons.person_outline,
             validator: Validators.name,
           ),
           AppTextField(
             controller: _email,
-            enabled: !_isLoading,
+            enabled: enabled,
             label: 'Електронна пошта',
             hint: 'name@example.com',
             icon: Icons.email_outlined,
@@ -103,7 +98,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           ),
           AppTextField(
             controller: _password,
-            enabled: !_isLoading,
+            enabled: enabled,
             label: 'Пароль',
             hint: 'Мінімум 8 символів, літери та цифри',
             icon: Icons.lock_outline,
@@ -112,7 +107,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           ),
           AppTextField(
             controller: _confirm,
-            enabled: !_isLoading,
+            enabled: enabled,
             label: 'Підтвердіть пароль',
             icon: Icons.lock_reset,
             isPassword: true,
@@ -125,7 +120,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           PrimaryButton(
             label: 'Створити акаунт',
             icon: Icons.person_add_alt_1,
-            isLoading: _isLoading,
+            isLoading: state.isSubmitting,
             onPressed: _submit,
           ),
           const SizedBox(height: AppSpacing.m),

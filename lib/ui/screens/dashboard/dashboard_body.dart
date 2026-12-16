@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:my_project/domain/models/device.dart';
-import 'package:my_project/domain/models/user.dart';
-import 'package:my_project/domain/services/telemetry_service.dart';
+import 'package:my_project/logic/dashboard/dashboard_state.dart';
 import 'package:my_project/ui/screens/dashboard/rack_telemetry_panel.dart';
 import 'package:my_project/ui/theme/app_spacing.dart';
 import 'package:my_project/ui/widgets/device_card.dart';
@@ -14,26 +13,18 @@ import 'package:my_project/ui/widgets/section_title.dart';
 import 'package:my_project/ui/widgets/stat_tile.dart';
 import 'package:my_project/ui/widgets/stats_row.dart';
 
-/// Розмітка головного екрана. Stateless: отримує готові дані
-/// й повідомляє про дії користувача через колбеки.
+/// Розмітка головного екрана. Stateless: малює готовий стан
+/// [DashboardLoaded] і повідомляє про дії користувача через колбеки.
 class DashboardBody extends StatelessWidget {
   const DashboardBody({
-    required this.user,
-    required this.devices,
-    required this.telemetryService,
-    required this.isOnline,
+    required this.state,
     required this.onRefresh,
     required this.onOpen,
     required this.onToggle,
     super.key,
   });
 
-  final User user;
-  final List<Device> devices;
-  final ITelemetryService telemetryService;
-
-  /// Без мережі панель MQTT показує «Немає мережі» і не підключається.
-  final bool isOnline;
+  final DashboardLoaded state;
 
   /// Pull-to-refresh: повторний запит на сервер.
   final Future<void> Function() onRefresh;
@@ -42,11 +33,7 @@ class DashboardBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final onCount = devices.where((device) => device.isOn).length;
-    final locationCount = devices
-        .map((device) => device.location)
-        .toSet()
-        .length;
+    final DashboardLoaded(:user, :devices, :onCount, :locationCount) = state;
 
     return RefreshIndicator(
       onRefresh: onRefresh,
@@ -83,7 +70,7 @@ class DashboardBody extends StatelessWidget {
                   ),
                 ],
               ),
-              RackTelemetryPanel(service: telemetryService, isOnline: isOnline),
+              const RackTelemetryPanel(),
               SectionTitle(
                 title: 'Пристрої',
                 trailing: Text('$onCount з ${devices.length} увімкнено'),
